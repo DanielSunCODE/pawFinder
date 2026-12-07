@@ -1,11 +1,14 @@
-import { Router, type RequestHandler } from 'express';
+import express, { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import type { AppConfig } from '../config/env.js';
 import { aPerritoApi, aPerritosApi } from '../mappers/perritoMapper.js';
 import { HttpError } from '../middleware/errorHandler.js';
+import { requierePermiso } from '../middleware/requierePermiso.js';
 import { detallesDeZod } from '../middleware/validate.js';
+import type { RbacCliente } from '../rbac/rbacCliente.js';
 import type { PerritosRepository } from '../repositories/perritosRepository.js';
 import {
+  correccionPerritoSchema,
   datosPerritoNuevoSchema,
   filtrosPerritosSchema,
   idempotencyKeySchema,
@@ -19,6 +22,7 @@ export interface PerritosDeps {
   repository: PerritosRepository;
   storage: StorageDriver;
   config: AppConfig;
+  rbac: RbacCliente;
 }
 
 const MIME_POR_EXTENSION: Record<string, string> = {
@@ -114,7 +118,14 @@ export function createPerritosRouter(deps: PerritosDeps): Router {
     }
   });
 
-  router.post('/perritos', subirFoto, async (req, res, next) => {
+  // Proyecto 3: los servicios integrados al RBAC. Cada uno dice QUÉ permiso necesita;
+  // QUIÉN lo tiene lo contesta Prolog (logico/rbac.pl). Ver perritos no se integra.
+  const puedeRegistrar = requierePermiso(deps.rbac, 'registrar');
+  const puedeEditar = requierePermiso(deps.rbac, 'editar');
+  const puedeBorrar = requierePermiso(deps.rbac, 'borrar');
+
+  // Integrado: registrar. Se pregunta ANTES de leer la foto, para no procesar nada si no puede.
+  router.post('/perritos', puedeRegistrar, subirFoto, async (req, res, next) => {
     try {
       const clave = idempotencyKeySchema.safeParse(req.header('Idempotency-Key'));
       if (!clave.success) {
@@ -198,6 +209,50 @@ export function createPerritosRouter(deps: PerritosDeps): Router {
       }
 
       res.status(200).json({ data: aPerritoApi(perrito, deps.config) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Integrado: editar (un moderador corrige el nombre).
+  router.patch('/perritos/:id', puedeEditar, express.json(), async (req, res, next) => {
+    try {
+      const params = idPerritoSchema.safeParse(req.params);
+      if (!params.success) {
+        throw new HttpError(400, 'El identificador del perrito debe ser un número válido.');
+      }
+      const cambios = correccionPerritoSchema.safeParse(req.body ?? {});
+      if (!cambios.success) {
+        throw new HttpError(400, 'Revisa los datos enviados.', detallesDeZod(cambios.error));
+      }
+
+      const perrito = await deps.repository.corregirNombre(params.data.id, cambios.data.nombre);
+      if (!perrito) {
+        throw new HttpError(404, 'No encontramos ese perrito.');
+      }
+      res.status(200).json({ data: aPerritoApi(perrito, deps.config) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Integrado: borrar (solo quien tenga el permiso borrar; quién lo tiene lo dice rbac.pl).
+  router.delete('/perritos/:id', puedeBorrar, async (req, res, next) => {
+    try {
+      const params = idPerritoSchema.safeParse(req.params);
+      if (!params.success) {
+        throw new HttpError(400, 'El identificador del perrito debe ser un número válido.');
+      }
+
+      const borrado = await deps.repository.borrar(params.data.id);
+      if (!borrado) {
+        throw new HttpError(404, 'No encontramos ese perrito.');
+      }
+      // El registro ya no existe; si la foto no se pudo borrar, solo se avisa en el log.
+      await deps.storage.borrar(borrado.rutaImagen).catch((error: unknown) => {
+        console.warn('[storage] no se pudo borrar la foto', borrado.rutaImagen, error);
+      });
+      res.status(200).json({ data: { id: params.data.id } });
     } catch (error) {
       next(error);
     }

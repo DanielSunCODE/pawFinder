@@ -9,13 +9,16 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const urlBackend = env.BACKEND_URL || 'http://localhost:3000'
   const urlFuncional = env.FUNCIONAL_URL || 'http://localhost:4000'
+  const urlRbac = env.RBAC_URL || 'http://localhost:8000'
 
-  // Todo lo que empiece con /api se reenvía al backend y lo que empiece con /f al servicio Elixir
-  // (Proyecto 2). Así el navegador sólo habla con un origen (el de Vite): no hay problemas de CORS
+  // Todo lo que empiece con /api se reenvía al backend, lo que empiece con /f al servicio Elixir
+  // (Proyecto 2) y /rbac al servicio Prolog (Proyecto 3). Así el navegador sólo habla con un origen (el de Vite): no hay problemas de CORS
   // ni de mezclar http con https. En Docker, el mismo reparto lo hace nginx (proxy/nginx.conf).
   const proxy = {
     '/api': { target: urlBackend, changeOrigin: true },
     '/f': { target: urlFuncional, changeOrigin: true },
+    // Proyecto 3: el RBAC en Prolog (logico/web.pl). La página sólo lo usa para "Entrar como…".
+    '/rbac': { target: urlRbac, changeOrigin: true },
   }
 
   return {

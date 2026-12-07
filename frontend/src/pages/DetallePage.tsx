@@ -4,6 +4,7 @@ import { Marker } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ErrorApi, type Perrito } from '../api'
 import { mensajePorEstado } from '../api/errores'
+import { AccionesPerrito } from '../components/AccionesPerrito'
 import { EtiquetasColores, Muestra } from '../components/Colores'
 import { Cargando, MensajeError } from '../components/Estado'
 import { MapaBase } from '../components/mapa/MapaBase'
@@ -36,7 +37,7 @@ export function DetallePage() {
   const recienRegistrado = parametros.get('nuevo') === '1'
   const idNumerico = Number(id)
 
-  const { datos: perrito, error, reintentar } = useAsync(
+  const { datos: perrito, error, reintentar: recargar } = useAsync(
     () =>
       Number.isInteger(idNumerico)
         ? api.obtenerPerrito(idNumerico)
@@ -55,7 +56,7 @@ export function DetallePage() {
       </button>
 
       {error ? (
-        <MensajeError mensaje={error} alReintentar={reintentar} />
+        <MensajeError mensaje={error} alReintentar={recargar} />
       ) : !perrito ? (
         <Cargando texto="Cargando registro…" />
       ) : (
@@ -140,6 +141,8 @@ export function DetallePage() {
                   <Navigation size={18} aria-hidden="true" /> Cómo llegar
                 </a>
               </div>
+
+              <AccionesPerrito key={perrito.id} perrito={perrito} alCorregir={recargar} alBorrar={() => navegar('/perritos')} />
             </div>
           </article>
         </>

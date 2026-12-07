@@ -157,3 +157,65 @@ función que dice bajo qué claves se cuenta un perrito; `contar/2` la recibe y 
 `mas_comunes/2` toma los n primeros con recursión escrita a mano. El día se calcula en hora de
 Saltillo con un desfase fijo (UTC−6) que llega como argumento, sin leer el reloj ni la zona del
 sistema.
+
+## RBAC en Prolog (Proyecto 3)
+
+Servicio SWI-Prolog independiente (`logico/`), contenedor `logico`, puerto 8000. Decide
+**quién puede qué**; la app solo dice **qué permiso** necesita cada tarea.
+
+- **Núcleo** (`logico/rbac.pl`): hechos `hereda/2` (niveles: `admin > moderador > usuario >
+  visitante`), `directo/2` (permiso asignado a cada rol), `usuario/1` y `rol/2` (usuarios de
+  ejemplo), y las reglas del Ejercicio 12: `tiene/2` (recursiva: lo directo o lo del rol de
+  abajo), `puede/2` y `decision/3` (`permitido`, `prohibido` o `no_identificado`). No usa la
+  red ni archivos.
+- **Cáscara** (`logico/web.pl`): traduce HTTP a consultas. `/rbac/puede` contesta 200, 403
+  o 401 según `decision/3`; `/rbac/usuarios` y `/rbac/permisos` sirven a la página.
+
+**Integración escogida: la 2** (un servicio web del backend le pregunta a Prolog).
+
+```mermaid
+sequenceDiagram
+  participant P as Página (Entrar como…)
+  participant N as Proxy nginx
+  participant B as Backend Express
+  participant L as logico (Prolog)
+  P->>N: GET /rbac/usuarios
+  N->>L: GET /rbac/usuarios
+  L-->>P: [{usuario, rol}, …]
+  P->>N: GET /rbac/permisos?usuario=ana
+  N->>L: GET /rbac/permisos?usuario=ana
+  L-->>P: {permisos: [editar, registrar, ver]} (la página apaga Borrar)
+  P->>N: DELETE /api/perritos/7  (X-Usuario: ana)
+  N->>B: DELETE /api/perritos/7
+  B->>L: GET /rbac/puede?usuario=ana&permiso=borrar
+  L-->>B: 403 {"decision":"prohibido"}
+  B-->>P: 403 {"error":{"message":"No tienes permiso para borrar."}}
+```
+
+| Servicio | Permiso que pide |
+|---|---|
+| `POST /api/perritos` | `registrar` |
+| `PATCH /api/perritos/{id}` | `editar` |
+| `DELETE /api/perritos/{id}` | `borrar` |
+| Lecturas (`GET`) | ninguno (sin integrar) |
+
+Decisiones:
+
+- **Falla cerrado.** Si Prolog no responde en 2 s o contesta algo distinto de 200/401/403,
+  el backend responde 503 y no hace el trabajo (`backend/src/rbac/rbacCliente.ts`).
+- **Se pregunta antes de trabajar.** En el registro, el permiso se revisa antes de leer la
+  foto; si no pasa, no se procesa ni se guarda nada.
+- **La página apaga, el backend bloquea.** La página pide `GET /rbac/permisos?usuario=…`
+  al cambiar de usuario y apaga pestañas y botones sin el permiso; `RequierePermiso`
+  (`frontend/src/components/Permisos.tsx`) bloquea la ruta aunque se escriba la URL. La
+  página solo nombra el permiso de cada cosa (`ver`, `registrar`, `editar`, `borrar`);
+  nunca un rol. Como apagar un botón no impide llamar al servicio directo, el backend
+  vuelve a preguntar `/rbac/puede` antes de trabajar.
+- **Las lecturas del backend no se integran.** Las rutas `ver` se bloquean en la página,
+  pero `GET /api/...` sigue abierto: el servicio Elixir y las `<img>` de las fotos lo piden
+  sin `X-Usuario`.
+- **`X-Usuario` identifica, no autentica.** Cualquiera puede decir que es `dora`; para
+  este proyecto basta porque lo que se prueba es el RBAC. Una app real pondría una
+  contraseña o un token delante.
+- **Corregir = el nombre.** El moderador corrige el nombre del registro; es el dato que
+  más se equivoca y basta para que se vea la diferencia entre `usuario` y `moderador`.

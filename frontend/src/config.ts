@@ -25,6 +25,9 @@ export const config = {
   /** URL base del servicio Elixir del Proyecto 2. En desarrollo el proxy de Vite la reenvía; en Docker, nginx. */
   funcionalUrl: import.meta.env.VITE_FUNCIONAL_URL || '/f',
 
+  /** URL base del RBAC en Prolog (Proyecto 3), para llenar "Entrar como…". Vite o nginx la reenvían. */
+  rbacUrl: import.meta.env.VITE_RBAC_URL || '/rbac',
+
   mapa: {
     centro: leerCentro(import.meta.env.VITE_MAPA_CENTRO),
     zoom: Number(import.meta.env.VITE_MAPA_ZOOM) || 13,

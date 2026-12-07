@@ -7,6 +7,8 @@ export const SIN_CONEXION = 0
 const MENSAJES_POR_ESTADO: Record<number, string> = {
   [SIN_CONEXION]: 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
   400: 'Hay datos que corregir antes de guardar.',
+  401: 'Escoge un usuario en "Entrar como…" para hacer esto.',
+  403: 'No tienes permiso para hacer esto.',
   404: 'No encontramos lo que buscabas. Puede que el enlace esté mal o que el registro ya no exista.',
   413: 'La foto pesa demasiado. Intenta con otra o vuelve a tomarla.',
   415: 'La foto debe ser JPG, PNG o WEBP.',

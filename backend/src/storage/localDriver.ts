@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ArchivoGuardado, StorageDriver } from './index.js';
 
@@ -24,6 +24,10 @@ export function createLocalDriver(rutaImagenes: string): StorageDriver {
       // path.basename descarta cualquier "../" aunque la ruta venga de la BD.
       const segura = path.basename(ruta);
       return readFile(path.join(base, segura));
+    },
+
+    async borrar(ruta): Promise<void> {
+      await rm(path.join(base, path.basename(ruta)), { force: true });
     },
   };
 }

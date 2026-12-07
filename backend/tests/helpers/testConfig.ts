@@ -25,4 +25,5 @@ export const testConfig: AppConfig = {
   AWS_SECRET_ACCESS_KEY: undefined,
   PUBLIC_BASE_URL: 'http://localhost:3000',
   OPENAPI_SERVER_URL: 'http://localhost:3000',
+  RBAC_URL: 'http://rbac-de-prueba:8000',
 };

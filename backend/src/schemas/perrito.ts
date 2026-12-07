@@ -18,14 +18,22 @@ const textoOpcional = z.preprocess(
   z.string().trim().max(500).nullable(),
 );
 
+/** Nombre del perrito: la misma regla al registrar y al corregir. */
+const nombrePerritoSchema = z
+  .string()
+  .trim()
+  .min(1, 'El nombre no puede estar vacío.')
+  .max(60, 'El nombre no puede pasar de 60 caracteres.');
+
+/** Cuerpo de `PATCH /perritos/{id}`: lo que un moderador puede corregir. */
+export const correccionPerritoSchema = z.object({
+  nombre: nombrePerritoSchema,
+});
+
 /** Cuerpo de `datos` (JSON) que viaja dentro del multipart del registro. */
 export const datosPerritoNuevoSchema = z
   .object({
-    nombre: z
-      .string()
-      .trim()
-      .min(1, 'El nombre no puede estar vacío.')
-      .max(60, 'El nombre no puede pasar de 60 caracteres.'),
+    nombre: nombrePerritoSchema,
     razaId: z.number().int().positive(),
     // Campos descriptivos obligatorios.
     sexo: z.enum(SEXOS),

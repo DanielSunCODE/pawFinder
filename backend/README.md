@@ -47,6 +47,7 @@ Todas se definen en `backend/.env`. Ver `backend/.env.example` para el listado c
 | `AWS_*` | — | Credenciales S3 (solo si `STORAGE_DRIVER=s3`). |
 | `PUBLIC_BASE_URL` | `http://localhost:3000` | URL pública del backend. |
 | `OPENAPI_SERVER_URL` | `http://localhost:3000` | URL que Swagger UI muestra como servidor del API. |
+| `RBAC_URL` | `http://localhost:8000` | RBAC en Prolog (`logico/`, Proyecto 3). En Docker: `http://logico:8000`. |
 
 ## Endpoints
 
@@ -55,7 +56,9 @@ Todas se definen en `backend/.env`. Ver `backend/.env.example` para el listado c
 | GET | `/api/health` | Estado del servicio. |
 | GET | `/api/perritos` | Listar/filtrar perritos (`busqueda`, `colorId`, `razaId`). |
 | GET | `/api/perritos/{id}` | Detalle de un perrito con sus colores. |
-| POST | `/api/perritos` | Registrar perrito (multipart `datos` + `foto`, header `Idempotency-Key`). |
+| POST | `/api/perritos` | Registrar perrito (multipart `datos` + `foto`, header `Idempotency-Key`). Pide `registrar` al RBAC (header `X-Usuario`). |
+| PATCH | `/api/perritos/{id}` | Corregir el nombre (JSON `{ nombre }`). Pide `editar` al RBAC. |
+| DELETE | `/api/perritos/{id}` | Borrar el registro y su foto. Pide `borrar` al RBAC. |
 | GET | `/api/perritos/{id}/foto` | Foto del perrito, servida por el backend (nunca expone carpeta ni bucket). |
 | GET | `/api/razas` | Catálogo de razas. |
 | GET | `/api/colores` | Catálogo de colores de pelo. |
@@ -66,6 +69,13 @@ Todas se definen en `backend/.env`. Ver `backend/.env.example` para el listado c
 | GET | `/api/docs` | Interfaz Swagger UI para explorar y probar los endpoints. |
 
 `/api/docs` y `/api/openapi.json` están disponibles en todos los entornos (local y producción).
+
+**RBAC (Proyecto 3, integración 2).** Los servicios integrados llaman primero a
+`requierePermiso(rbac, permiso)` (`src/middleware/requierePermiso.ts`), que le pregunta a
+Prolog `GET {RBAC_URL}/rbac/puede?usuario=<X-Usuario>&permiso=<permiso>`
+(`src/rbac/rbacCliente.ts`). Solo `200` deja pasar; `401`/`403` se devuelven tal cual y
+si Prolog no contesta, `503` (falla cerrado). Aquí no hay reglas de roles: viven en
+`logico/rbac.pl`. Las pruebas están en `tests/rbac.test.ts`.
 
 ## Base de datos y almacenamiento
 

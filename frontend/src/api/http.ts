@@ -1,6 +1,7 @@
 // Implementación REAL de la API: habla con el backend usando fetch.
 import { conHex } from '../utils/transformaciones'
 import { ErrorApi, SIN_CONEXION, mensajePorEstado } from './errores'
+import { encabezadoUsuario } from './sesion'
 import type { ApiPerritos, Color, FiltrosPerritos, Id, PatronPelaje, Perrito, Raza, RespuestaError } from './tipos'
 
 const TIEMPO_MAXIMO_CONSULTA_MS = 15_000
@@ -47,7 +48,9 @@ export function crearApiHttp(urlBase: string): ApiPerritos {
     try {
       respuesta = await fetch(urlBase + ruta, {
         ...opciones,
-        headers: { Accept: 'application/json', ...opciones.headers },
+        // X-Usuario: quién hace la petición (Proyecto 3). Los servicios integrados al RBAC
+        // se lo pasan a Prolog; los demás lo ignoran.
+        headers: { Accept: 'application/json', ...encabezadoUsuario(), ...opciones.headers },
         signal: AbortSignal.timeout(tiempoMaximo),
       })
     } catch {
@@ -131,6 +134,19 @@ export function crearApiHttp(urlBase: string): ApiPerritos {
         TIEMPO_MAXIMO_ENVIO_MS,
       )
       return normalizarPerrito(creado)
+    },
+
+    async corregirNombre(id, nombre) {
+      const corregido = await pedir<Perrito>(`/perritos/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nombre }),
+      })
+      return normalizarPerrito(corregido)
+    },
+
+    async borrarPerrito(id) {
+      await pedir<{ id: Id }>(`/perritos/${encodeURIComponent(id)}`, { method: 'DELETE' })
     },
 
     listarRazas,

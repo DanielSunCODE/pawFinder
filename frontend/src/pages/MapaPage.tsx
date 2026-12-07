@@ -12,6 +12,7 @@ import { api, type Id, type Perrito } from '../api'
 import { obtenerZonas } from '../api/zonas'
 import { EtiquetasColores } from '../components/Colores'
 import { MensajeError } from '../components/Estado'
+import { EnlaceConPermiso } from '../components/Permisos'
 import { CapaZonas, LeyendaZonas } from '../components/mapa/CapaZonas'
 import { MapaBase } from '../components/mapa/MapaBase'
 import { iconoPerrito } from '../components/mapa/iconos'
@@ -213,9 +214,9 @@ export function MapaPage() {
       {!cargando && !error && total === 0 && (
         <div className="absolute z-1000 bg-superficie shadow-tarjeta inset-x-4 bottom-6 mx-auto flex max-w-105 flex-col items-center gap-3 rounded-tarjeta p-5 text-center [&>div]:py-2">
           <p className="text-lg font-extrabold">Aún no hay perritos registrados</p>
-          <Link to="/registrar" className="boton boton--primario">
+          <EnlaceConPermiso permiso="registrar" to="/registrar" className="boton boton--primario">
             Registrar el primero
-          </Link>
+          </EnlaceConPermiso>
         </div>
       )}
 

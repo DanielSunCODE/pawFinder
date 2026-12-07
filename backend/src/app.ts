@@ -10,6 +10,7 @@ import {
   createPerritosRepository,
   type PerritosRepository,
 } from './repositories/perritosRepository.js';
+import { createRbacCliente, type RbacCliente } from './rbac/rbacCliente.js';
 import { createApiRouter } from './routes/index.js';
 import { createStorage, type StorageDriver } from './storage/index.js';
 
@@ -17,10 +18,11 @@ export interface AppDeps {
   pool: Pool;
   storage: StorageDriver;
   repository: PerritosRepository;
+  rbac: RbacCliente;
 }
 
 /**
- * Construye la app. Las dependencias (pool, storage, repositorio) se pueden
+ * Construye la app. Las dependencias (pool, storage, repositorio, RBAC) se pueden
  * inyectar en pruebas; por defecto se crean a partir de la configuración. Crear
  * el pool no abre conexiones hasta la primera consulta.
  */
@@ -28,6 +30,7 @@ export function createApp(config: AppConfig, deps: Partial<AppDeps> = {}): Expre
   const pool = deps.pool ?? createPool(config);
   const storage = deps.storage ?? createStorage(config);
   const repository = deps.repository ?? createPerritosRepository(pool);
+  const rbac = deps.rbac ?? createRbacCliente(config.RBAC_URL);
 
   const app = express();
 
@@ -42,7 +45,7 @@ export function createApp(config: AppConfig, deps: Partial<AppDeps> = {}): Expre
   );
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api', createApiRouter({ repository, storage, config }));
+  app.use('/api', createApiRouter({ repository, storage, config, rbac }));
 
   const openApiDocument = createOpenApiDocument(
     config.OPENAPI_SERVER_URL ?? `http://localhost:${config.PORT}`,

@@ -55,6 +55,7 @@ código: no se sirven como carpeta estática ni se montan junto a los binarios.
 | `PUBLIC_BASE_URL` / `OPENAPI_SERVER_URL` | `http://localhost:3000` | `https://pawfinder-hq2o.onrender.com` |
 | `VITE_API_URL` (frontend) | `/api` (proxy de Vite) | `https://pawfinder-hq2o.onrender.com` |
 | `VITE_FUNCIONAL_URL` (frontend) | `/f` (proxy de Vite o nginx) | URL pública del servicio Elixir **con** `/f`, p. ej. `https://<servicio-elixir>.onrender.com/f` |
+| `RBAC_URL` (backend, P3) | `http://localhost:8000` (o `http://logico:8000` en Docker) | `https://<servicio-logico>.onrender.com` |
 
 ### Servicio Elixir (Proyecto 2) en producción
 
@@ -83,6 +84,30 @@ El navegador llama al servicio Elixir directamente (otro origen), por eso existe
 (preflight del POST de duplicados) se contestan con `204`. En el plan gratuito de Render el
 servicio se duerme; la primera petición tras un rato puede tardar casi un minuto y el aviso de
 duplicados o las gráficas aparecerán con retraso.
+
+### RBAC en Prolog (Proyecto 3) en producción
+
+Pendiente de publicar. Mientras tanto, el Proyecto 3 se entrega y demuestra con
+`docker compose up --build` (así lo pide la consigna). Para publicarlo:
+
+1. **Render → New → Web Service** desde este repositorio, *Runtime: Docker*,
+   *Root Directory:* `logico` (usa `logico/Dockerfile`). `web.pl` ya lee `PORT`.
+2. En el **backend** de Render: `RBAC_URL=https://<servicio-logico>.onrender.com`.
+   Sin esta variable el backend busca Prolog en `localhost:8000`, no lo encuentra y
+   registrar/corregir/borrar contestan **503** (falla cerrado).
+3. En **Vercel**, el selector "Entrar como…" pide `/rbac/usuarios`. Lo más simple es que
+   Vercel reenvíe esa ruta (sin CORS), con un `frontend/vercel.json`:
+
+   ```json
+   { "rewrites": [
+       { "source": "/rbac/:ruta*", "destination": "https://<servicio-logico>.onrender.com/rbac/:ruta*" },
+       { "source": "/(.*)", "destination": "/index.html" }
+   ] }
+   ```
+
+4. Comprobar: `https://<servicio-logico>.onrender.com/rbac/usuarios` lista los cuatro
+   usuarios, y `curl -i -X DELETE -H "X-Usuario: ana" https://pawfinder-hq2o.onrender.com/api/perritos/999999`
+   contesta 403.
 
 ### Dónde se guardan las contraseñas
 

@@ -67,6 +67,10 @@ export interface PerritosRepository {
   obtener(id: number): Promise<PerritoRegistro | null>;
   buscarPorIdempotencia(clave: string): Promise<PerritoRegistro | null>;
   crear(datos: NuevoPerritoGuardado, clave: string): Promise<ResultadoCreacion>;
+  /** Corrige el nombre. Devuelve el perrito actualizado, o null si no existe. */
+  corregirNombre(id: number, nombre: string): Promise<PerritoRegistro | null>;
+  /** Borra el registro (colores e idempotencia caen en cascada). Devuelve la ruta de su foto, o null si no existía. */
+  borrar(id: number): Promise<{ rutaImagen: string } | null>;
   listarRazas(): Promise<CatalogoItem[]>;
   listarColores(): Promise<CatalogoItem[]>;
   listarColoresOjos(): Promise<CatalogoItem[]>;
@@ -284,6 +288,37 @@ export function createPerritosRepository(pool: Pool): PerritosRepository {
         if (esCodigo(error, 'ER_DATA_TOO_LONG')) {
           throw new HttpError(400, 'Uno de los textos del registro es demasiado largo.');
         }
+        throw error;
+      } finally {
+        conn.release();
+      }
+    },
+
+    async corregirNombre(id, nombre) {
+      await pool.query('UPDATE perros SET nombre = ? WHERE id_perro = ?', [nombre, id]);
+      return obtener(id);
+    },
+
+    async borrar(id) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        // FOR UPDATE: nadie más borra o cambia este perrito mientras leemos su foto.
+        const [filas] = await conn.query<RowDataPacket[]>(
+          'SELECT ruta_imagen FROM perros WHERE id_perro = ? FOR UPDATE',
+          [id],
+        );
+        const fila = filas[0];
+        if (!fila) {
+          await conn.rollback();
+          return null;
+        }
+        // perro_colores e idempotencia tienen ON DELETE CASCADE (002 y 003).
+        await conn.query('DELETE FROM perros WHERE id_perro = ?', [id]);
+        await conn.commit();
+        return { rutaImagen: fila.ruta_imagen as string };
+      } catch (error) {
+        await conn.rollback();
         throw error;
       } finally {
         conn.release();

@@ -108,12 +108,13 @@ decisiones de cada funcionalidad en la sección 11 ("Servicio funcional") y en
 Sin Elixir instalado: `docker compose run --rm herramientas mix test` (servicio
 `herramientas` del compose; no arranca con `docker compose up`, solo con `run`).
 
-### Contenedores (seis)
+### Contenedores (siete)
 
 `docker compose up --build` levanta: **`frontend`** (Vite compilado, servido con nginx),
 **`proxy`** (nginx: `/` al frontend, `/api/` al backend sin quitar el `/api`, `/f/` a
-Elixir), **`tunel`** (Cloudflare), **`bd`** (MySQL), **`backend`** (Express, con migraciones
-y seeds al arrancar) y **`funcional`** (Elixir). Volúmenes: `bd-datos` y `fotos`.
+Elixir, `/rbac/` a Prolog), **`tunel`** (Cloudflare), **`bd`** (MySQL), **`backend`**
+(Express, con migraciones y seeds al arrancar), **`funcional`** (Elixir) y **`logico`**
+(SWI-Prolog, Proyecto 3). Volúmenes: `bd-datos` y `fotos`.
 
 ### Abrir la app por el túnel (demostración)
 
@@ -126,7 +127,118 @@ Esa URL se abre desde cualquier celular. Es un *quick tunnel*: **la URL cambia c
 se reinicia el contenedor `tunel`**, así que se saca justo antes de la demostración. La app
 usa rutas relativas (`/api`, `/f`), por eso funciona igual por el túnel que en
 `http://localhost:8080`. Para levantarla sin túnel público:
-`docker compose up -d --build bd backend funcional proxy`.
+`docker compose up -d --build bd backend funcional logico proxy`.
+
+---
+
+## Del P2 al P3: permisos con un RBAC en Prolog
+
+El Proyecto 3 agrega **permisos**: un visitante solo mira, un usuario registra, un moderador corrige y un
+administrador borra. Quién puede qué **lo decide Prolog**, en el servicio nuevo `logico/`.
+
+**Integración escogida: la 2 — un servicio web del backend le pregunta a Prolog por HTTP.**
+Antes de trabajar, cada servicio integrado llama a `GET http://logico:8000/rbac/puede` y
+mira el código: con `200` hace su trabajo; con cualquier otro contesta ese código
+(`401`, `403`) y no toca nada. Si Prolog no responde, `503` y **nadie pasa**.
+
+Además, la página le pregunta a Prolog `GET /rbac/permisos?usuario=…` cada vez que cambia
+el usuario y, con esa lista, **apaga** (opacas y sin navegar) las pestañas y botones que no
+puede usar, y **bloquea las rutas** aunque se escriba la URL a mano. Eso es solo para
+mostrar: el bloqueo real lo sigue haciendo el backend.
+
+### Usuarios de ejemplo (`logico/rbac.pl`)
+
+Los roles van en niveles: cada uno hereda los permisos del de abajo
+(`admin > moderador > usuario > visitante`).
+
+| Usuario | Rol | Permiso directo | Puede (con lo heredado) |
+|---|---|---|---|
+| `pedro` | visitante | `ver` | ver |
+| `luis` | usuario | `registrar` | ver, registrar |
+| `ana` | moderador | `editar` | ver, registrar, editar |
+| `dora` | admin | `borrar` | ver, registrar, editar, borrar |
+
+No hay registro ni contraseñas: el selector **"Entrar como…"** del encabezado se llena
+desde Prolog (`GET /rbac/usuarios`) y la página manda el nombre escogido en el encabezado
+`X-Usuario`. Esto **identifica, no autentica**.
+
+### Qué servicio pide qué permiso
+
+| Servicio | Permiso | En la página (se apaga / se bloquea sin el permiso) |
+|---|---|---|
+| `GET /api/perritos`, detalle, foto, catálogos | *(sin integrar en el backend)* | Pestañas y rutas Mapa (`/`), Lista, detalle y Estadísticas piden `ver` |
+| `POST /api/perritos` | `registrar` | Botón "Registrar perrito", pestaña "Registrar" y ruta `/registrar` |
+| `PATCH /api/perritos/{id}` | `editar` | Detalle → "Corregir nombre" |
+| `DELETE /api/perritos/{id}` | `borrar` | Detalle → "Borrar" |
+
+Con **"Nadie"** en "Entrar como…" Prolog no da ningún permiso: todo queda apagado y las
+páginas piden escoger un usuario. Los `GET` del backend no se integran porque el servicio
+Elixir y las etiquetas `<img>` de las fotos los piden sin `X-Usuario`.
+
+El backend solo sabe **qué permiso** necesita cada servicio (`backend/src/routes/perritos.ts`);
+**quién** lo tiene lo sabe Prolog. No hay ningún `if (rol === 'admin')` en JavaScript.
+
+| Pieza | Archivo |
+|---|---|
+| Roles en niveles, permisos, usuarios y reglas `tiene/2`, `puede/2`, `decision/3` | `logico/rbac.pl` (núcleo) |
+| Servidor HTTP: `/rbac/usuarios`, `/rbac/permisos`, `/rbac/puede` | `logico/web.pl` (cáscara) |
+| Proceso del contenedor | `logico/servidor.pl`, `logico/Dockerfile` |
+| La pregunta a Prolog (`preguntar`, falla cerrado con 503) | `backend/src/rbac/rbacCliente.ts` |
+| El bloqueo antes de trabajar | `backend/src/middleware/requierePermiso.ts` |
+| Selector "Entrar como…" y encabezado `X-Usuario` | `frontend/src/components/SelectorUsuario.tsx`, `frontend/src/api/sesion.ts` |
+| Permisos en la página: pestañas apagadas y rutas bloqueadas | `frontend/src/components/Permisos.tsx` (`PermisosProvider`, `RequierePermiso`, `EnlaceConPermiso`), rutas en `frontend/src/App.tsx` |
+| Botones "Corregir nombre" y "Borrar" | `frontend/src/components/AccionesPerrito.tsx` |
+
+### Cómo se prueba
+
+```bash
+docker compose up --build          # abre http://localhost:8080
+```
+
+1. Con **Nadie**: todo apagado; cualquier página pide escoger un usuario.
+2. Con **pedro**: ve el mapa, la lista y las estadísticas; "Registrar" está apagado y
+   `http://localhost:8080/registrar` escrito a mano muestra *"pedro no tiene permiso para
+   registrar perritos."*
+3. Con **luis**: registra; en el detalle, "Corregir nombre" y "Borrar" están apagados.
+4. Con **ana**: corrige el nombre; "Borrar" sigue apagado.
+5. Con **dora**: todo encendido; borra.
+6. Para ver que el backend también bloquea, salta la página con `curl` (abajo).
+
+Desde la terminal (todos contra todos; `999999` no existe, así que "pasó el RBAC" se ve
+como `400`/`404` en vez de `403`, sin modificar datos):
+
+```bash
+curl -i -X DELETE -H "X-Usuario: ana"  http://localhost:8080/api/perritos/999999   # 403 prohibido
+curl -i -X DELETE -H "X-Usuario: dora" http://localhost:8080/api/perritos/999999   # 404: pasó el RBAC
+curl -i -X DELETE                      http://localhost:8080/api/perritos/999999   # 401 sin X-Usuario
+curl -s "http://localhost:8080/rbac/puede?usuario=luis&permiso=borrar"             # lo que contesta Prolog
+```
+
+| Servicio | sin `X-Usuario` | pedro | luis | ana | dora |
+|---|---|---|---|---|---|
+| `GET /api/perritos` (sin integrar) | 200 | 200 | 200 | 200 | 200 |
+| `POST /api/perritos` (`registrar`) | 401 | **403** | pasa | pasa | pasa |
+| `PATCH /api/perritos/{id}` (`editar`) | 401 | **403** | **403** | pasa | pasa |
+| `DELETE /api/perritos/{id}` (`borrar`) | 401 | **403** | **403** | **403** | pasa |
+
+Con Prolog apagado (`docker compose stop logico`) los tres servicios integrados contestan
+`503` y el que no está integrado sigue contestando `200`.
+
+Consultas directas en `swipl`, dentro del contenedor:
+
+```bash
+docker compose exec logico swipl rbac.pl
+?- puede(luis, borrar).        % false: luis es usuario; borrar es directo de admin
+?- puede(ana, P).              % editar (directo), registrar y ver (heredados)
+?- decision(juan, ver, D).     % D = no_identificado (no existe)
+```
+
+Para cambiar permisos (por ejemplo, que el usuario también pueda editar: agregar
+`directo(usuario, editar).`) se edita `logico/rbac.pl` y se reconstruye solo ese servicio:
+`docker compose up -d --build logico`.
+
+Sin Docker: `swipl logico/servidor.pl` (puerto 8000) y el backend lo busca en
+`RBAC_URL=http://localhost:8000`. Pruebas del backend: `backend/tests/rbac.test.ts`.
 
 ---
 
@@ -185,9 +297,15 @@ backend/     API REST (Node + Express + TypeScript)
     repositories/        SQL declarativo (JOIN, agregación, idempotencia)
     mappers/             Transformaciones funcionales (fila de BD → JSON del API)
     routes/               health, perritos
-    middleware/           Errores uniformes y validación
+    middleware/           Errores uniformes, validación y requierePermiso (RBAC, P3)
+    rbac/                 Cliente HTTP del RBAC en Prolog (P3)
     docs/                 Documento OpenAPI generado desde los esquemas Zod
   tests/                 Vitest + Supertest
+logico/      RBAC en Prolog del Proyecto 3 (SWI-Prolog)
+  rbac.pl              Núcleo: roles en niveles, permisos, usuarios, tiene/2, puede/2, decision/3
+  web.pl               Cáscara: /rbac/usuarios, /rbac/permisos, /rbac/puede (puerto 8000)
+  servidor.pl          Lo que corre el contenedor (mantiene vivo el servidor HTTP)
+  Dockerfile           FROM swipl:stable
 funcional/   Servicio Elixir del Proyecto 2 (Plug + Bandit, sin Phoenix)
   lib/perritos/
     duplicados.ex        Núcleo puro: posibles duplicados (Jaccard, raza, haversine)
@@ -428,6 +546,7 @@ seguir.
 | `AWS_SECRET_ACCESS_KEY` | Solo si `STORAGE_DRIVER=s3` | `tu_secreto` | Credencial IAM (nunca se sube al repo). |
 | `PUBLIC_BASE_URL` | No | `http://localhost:3000` | URL pública del backend, usada para construir `fotoUrl`. |
 | `OPENAPI_SERVER_URL` | No | `http://localhost:3000` | URL que Swagger UI muestra como servidor del API. |
+| `RBAC_URL` | No (default `http://localhost:8000`) | `http://logico:8000` (Docker) | Servicio Prolog del Proyecto 3 que decide los permisos. Si no responde, los servicios integrados contestan `503`. |
 
 > El `.env` real **nunca** se sube al repositorio. La CA de Aiven es pública
 > (no es un secreto en sí), pero igual va en `.env` y no se versiona. Si pegas
@@ -445,6 +564,8 @@ el backend **no arranca** y muestra en consola exactamente qué variable falta.
 | `VITE_API_URL` | No (default `/api`) | `/api` | URL base del API vista por el navegador. En desarrollo se deja así y el proxy de Vite la reenvía. |
 | `BACKEND_URL` | No (default `http://localhost:3000`) | `http://localhost:3000` | A dónde reenvía el proxy de Vite las peticiones `/api`. Solo lo lee `vite.config.ts` (Node), no el navegador. |
 | `VITE_FUNCIONAL_URL` | No (default `/f`) | `https://mi-servicio.onrender.com/f` | URL base del servicio Elixir vista por el navegador. En producción (Vercel) hay que apuntarla al servicio desplegado; ver `docs/deployment.md`. |
+| `VITE_RBAC_URL` | No (default `/rbac`) | `/rbac` | RBAC en Prolog (Proyecto 3) visto por el navegador; solo llena "Entrar como…". |
+| `RBAC_URL` | No (default `http://localhost:8000`) | `http://localhost:8000` | A dónde reenvía el proxy de Vite las peticiones `/rbac`. Solo lo lee `vite.config.ts`. |
 | `VITE_MAPA_CENTRO` | No (default `19.4326,-99.1332`, Zócalo CDMX) | `25.6866,-100.3161` | Centro inicial del mapa, `"latitud,longitud"`. |
 | `VITE_MAPA_ZOOM` | No (default `13`) | `13` | Zoom inicial. |
 | `VITE_MAPA_MOSAICOS_URL` | No | *(vacío)* | Proveedor de mapas alternativo; vacío = OpenStreetMap (sin llave). |
@@ -816,7 +937,9 @@ desde los mismos esquemas Zod que validan cada endpoint (`backend/src/docs/`).
 | GET | `/api/health` | Estado del servicio | — | — | `200 { data: { status: "ok", uptime, timestamp } }` |
 | GET | `/api/perritos` | Listar/filtrar perritos | query: `busqueda`, `colorId`, `razaId` (todos opcionales) | — | `200 { data: Perrito[] }` |
 | GET | `/api/perritos/{id}` | Detalle de un perrito | path: `id` (entero positivo) | — | `200 { data: Perrito }` · `404` si no existe |
-| POST | `/api/perritos` | Registrar un perrito | header **`Idempotency-Key`** (obligatorio, 8–64 caracteres) | `multipart/form-data`: campos de texto + archivo `foto` (ver abajo) | `201 { data: Perrito }` (igual en reintento con la misma clave) |
+| POST | `/api/perritos` | Registrar un perrito | header **`Idempotency-Key`** (obligatorio, 8–64 caracteres) y **`X-Usuario`** (permiso `registrar`, P3) | `multipart/form-data`: campos de texto + archivo `foto` (ver abajo) | `201 { data: Perrito }` (igual en reintento con la misma clave) · `401`/`403`/`503` del RBAC |
+| PATCH | `/api/perritos/{id}` | Corregir el nombre (P3) | path: `id` · header **`X-Usuario`** (permiso `editar`) | JSON `{ "nombre": "..." }` (1–60) | `200 { data: Perrito }` · `400` · `401`/`403`/`503` · `404` |
+| DELETE | `/api/perritos/{id}` | Borrar el registro y su foto (P3) | path: `id` · header **`X-Usuario`** (permiso `borrar`) | — | `200 { data: { id } }` · `401`/`403`/`503` · `404` |
 | GET | `/api/perritos/{id}/foto` | Foto del perrito | path: `id` | — | `200` binario `image/jpeg`\|`image/png`\|`image/webp` · `404` |
 | GET | `/api/razas` | Catálogo de razas | — | — | `200 { data: { id, nombre }[] }` |
 | GET | `/api/colores` | Catálogo de colores de pelo | — | — | `200 { data: { id, nombre, hex }[] }` |
@@ -827,7 +950,8 @@ desde los mismos esquemas Zod que validan cada endpoint (`backend/src/docs/`).
 | GET | `/api/docs` | Swagger UI | — | — | `200` HTML |
 
 No hay autenticación: la consigna del proyecto no la pide (ver
-`MASTER_PROMPT.md`).
+`MASTER_PROMPT.md`). Desde el Proyecto 3 hay **autorización**: `X-Usuario` identifica a
+un usuario de ejemplo y Prolog decide si tiene el permiso (ver "Del P2 al P3").
 
 ### Servicio funcional (Proyecto 2): rutas `/f`
 

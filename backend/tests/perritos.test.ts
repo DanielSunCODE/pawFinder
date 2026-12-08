@@ -46,6 +46,8 @@ function repo(overrides: Partial<PerritosRepository> = {}): PerritosRepository {
     listarPatronesPelaje: async () => [{ id: 4, nombre: 'Bicolor' }],
     estadisticasPorColor: async () => [{ id: 1, nombre: 'Negro', total: 3 }],
     contarPerritos: async () => 3,
+    corregirNombre: async (id, nombre) => (id === 1 ? { ...perrito, nombre } : null),
+    borrar: async (id) => (id === 1 ? { rutaImagen: perrito.rutaImagen } : null),
     ...overrides,
   };
 }
@@ -53,10 +55,15 @@ function repo(overrides: Partial<PerritosRepository> = {}): PerritosRepository {
 const almacen: AppDeps['storage'] = {
   guardar: async () => ({ ruta: 'generado.png' }),
   leer: async () => Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  borrar: async () => undefined,
 };
 
+// Estas pruebas son del registro, no del RBAC: Prolog contesta "permitido" a todo.
+// La matriz de roles está en rbac.test.ts.
+const rbacQuePermiteTodo: AppDeps['rbac'] = { preguntar: async () => 200 };
+
 function appCon(repository: PerritosRepository = repo()) {
-  return createApp(testConfig, { repository, storage: almacen });
+  return createApp(testConfig, { repository, storage: almacen, rbac: rbacQuePermiteTodo });
 }
 
 const datosValidos = JSON.stringify({

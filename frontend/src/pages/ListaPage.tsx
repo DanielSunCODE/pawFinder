@@ -2,10 +2,11 @@
 // Los filtros viajan a la API como query params: el filtrado lo hace MySQL, no el navegador.
 // También se guardan en la URL, así al volver del detalle siguen puestos.
 import { LoaderCircle, Search, SearchX, X } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { api } from '../api'
 import { Muestra } from '../components/Colores'
 import { Cargando, MensajeError, Vacio } from '../components/Estado'
+import { EnlaceConPermiso } from '../components/Permisos'
 import { TarjetaPerrito } from '../components/TarjetaPerrito'
 import { useAsync } from '../hooks/useAsync'
 import { useValorRetrasado } from '../hooks/useValorRetrasado'
@@ -144,9 +145,9 @@ export function ListaPage() {
               Quitar filtros
             </button>
           ) : (
-            <Link to="/registrar" className="boton boton--primario">
+            <EnlaceConPermiso permiso="registrar" to="/registrar" className="boton boton--primario">
               Registrar el primero
-            </Link>
+            </EnlaceConPermiso>
           )}
         </Vacio>
       ) : (

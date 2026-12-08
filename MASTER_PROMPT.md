@@ -1,10 +1,11 @@
-# MASTER PROMPT — Proyecto 1: Registro de perritos de la calle
+# MASTER PROMPT — PawFinder: Registro de perritos de la calle (Proyectos 1, 2 y 3)
 
 Este archivo es el **contexto completo de lineamientos** del proyecto. No es un
 spec: las specs viven en `openspec/specs/` y cambian por cambio. Este documento
-resume la consigna oficial (`proyecto1-perritos.pdf`) y las reglas de operación
-para que cualquier persona o agente que trabaje aquí entienda el "por qué" y las
-restricciones que no se negocian.
+resume la consigna oficial del Proyecto 1 (`proyecto1-perritos.pdf`), lo que
+agregaron los Proyectos 2 y 3 sobre el mismo repositorio (sección 0) y las reglas
+de operación para que cualquier persona o agente que trabaje aquí entienda el
+"por qué" y las restricciones que no se negocian.
 
 Léelo **antes** de proponer o implementar cualquier cosa. Si una instrucción de
 una spec contradice este documento, gana este documento (o se corrige la spec).
@@ -16,6 +17,43 @@ despliegue—, la documentación se corrige **en el mismo cambio**. Documentaci�
 desactualizada es un defecto, no un pendiente.
 
 ---
+
+## 0. Los tres proyectos sobre el mismo repositorio
+
+Cada proyecto **continúa** el anterior: no se reescribe lo que ya funciona, se suma.
+
+| | Qué agrega | Paradigma | Cómo se corre |
+|---|---|---|---|
+| **Proyecto 1** | La app: React + Express + MySQL (`frontend/`, `backend/`, `database/`) | Declarativo (SQL), imperativo, OO y algo de funcional | **Sin Docker** (`npm run dev`), siguiendo el README |
+| **Proyecto 2** | Servicio Elixir `funcional/` (rutas `/f/...`), proxy nginx, túnel | **Funcional**: núcleo puro y cáscara delgada | `docker compose up --build` |
+| **Proyecto 3** | RBAC en Prolog `logico/` que la app **usa** para decidir permisos | **Lógico**: hechos y reglas (Ejercicio 12) | `docker compose up --build` |
+
+### Proyecto 3 — permisos con un RBAC en Prolog
+
+- **Qué se pide:** roles en niveles (cada uno hereda los permisos del de abajo),
+  permisos y al menos un usuario de ejemplo con cada rol, escritos como hechos en
+  `logico/rbac.pl`, con las reglas `tiene/2` y `puede/2` del Ejercicio 12.
+- **La decisión la toma Prolog.** La app dice **qué permiso** necesita cada tarea;
+  Prolog dice **si ese usuario lo tiene**. Si en JavaScript, en el backend o en
+  Elixir aparece un `if (rol === 'admin')`, el RBAC ya no está en Prolog.
+- **Integración escogida: la 2** — un servicio web del backend le pregunta a Prolog
+  por HTTP (`GET /rbac/puede`) antes de trabajar y contesta 403 si no puede.
+  Registrar pide `registrar`, corregir el nombre pide `editar` y borrar pide `borrar`.
+  Además, la página pide `GET /rbac/permisos` y apaga (opacas, deshabilitadas) las
+  pestañas y botones sin permiso, y bloquea las rutas aunque se escriba la URL
+  (las de consulta piden `ver`).
+- **Identificación sin contraseñas:** selector "Entrar como…" con los usuarios de
+  ejemplo (salen de Prolog); la página manda el nombre en el encabezado `X-Usuario`.
+  Identifica, no autentica.
+- **Prolog corre dentro del proyecto:** servicio `logico` del `docker-compose.yml`,
+  no aparte en una terminal.
+- **Se califica:** que funcione con un usuario de cada rol (50 %) y contestar las
+  preguntas en la entrega (50 %): dónde están roles, permisos y usuarios; por qué
+  alguien no puede algo (demostrado en `swipl`); qué manda la app a Prolog y qué
+  contesta; qué pasa si el usuario no existe; cómo se cambia un permiso.
+
+El detalle de cómo está hecho está en el README ("Del P2 al P3") y en
+`docs/architecture.md`.
 
 ## 1. De qué se trata
 
@@ -154,12 +192,16 @@ Una sección **Despliegue** en el README que conteste, se haya publicado o no:
   correr sin Docker** y todo queda documentado en el README **con versiones
   exactas**.
 
-### 6.2 Sin Docker
+### 6.2 Docker: prohibido en el P1, obligatorio en el P2 y el P3
 
-- **Ningún `Dockerfile`, ningún `docker-compose.yml`, ninguna instrucción del
-  tipo "instale Docker".**
-- El sistema se instala directamente en la máquina, como lo haría alguien que
-  recibe el proyecto sin contenedores.
+- **La app del Proyecto 1 (frontend, backend y base) se sigue pudiendo instalar y
+  correr sin Docker**, directamente en la máquina, siguiendo el README. Ninguna
+  instrucción de esa instalación puede exigir Docker.
+- **Los Proyectos 2 y 3 sí piden Docker:** la demostración se hace con
+  `docker compose up --build`, que levanta todo junto (incluidos `funcional` y
+  `logico`). Por eso existen los `Dockerfile` y el `docker-compose.yml`.
+- Dentro de Docker los servicios se hablan por su nombre (`backend`, `funcional`,
+  `logico`), nunca por `localhost`. Solo el proxy publica un puerto.
 
 ### 6.3 Almacenamiento de las imágenes
 
@@ -295,12 +337,17 @@ respuestas en la demostración.
 | Base de datos | MySQL 8; local para la instalación en vivo y **Aiven** en producción (TLS) |
 | Imágenes | Abstracción `local` (`RUTA_IMAGENES` fuera del proyecto) o `s3` (bucket privado); el backend genera el nombre y valida la imagen real; se sirven por `GET /api/perritos/{id}/foto` |
 | Idempotencia | Clave de idempotencia (UUID) generada al abrir el formulario; tabla `idempotencia` con clave única |
-| Despliegue | Frontend en Vercel, backend en Render, base en Aiven, imágenes en S3 (opcional); **sin Docker** en ningún punto |
+| Despliegue | Frontend en Vercel, backend en Render, base en Aiven, imágenes en S3 (opcional); las piezas del P1 se despliegan **sin Docker** |
+| Servicio funcional (P2) | Elixir con Plug + Bandit (`funcional/`), rutas `/f/...`; en Render con su Dockerfile |
+| RBAC (P3) | SWI-Prolog (`logico/`): `rbac.pl` (núcleo) y `web.pl` (HTTP, puerto 8000); integración 2: el backend pregunta `GET /rbac/puede` con `RBAC_URL` |
+| Demostración P2/P3 | `docker compose up --build` en `http://localhost:8080`; túnel de Cloudflare para la URL pública |
 
 ## 12. Reglas de operación para agentes
 
-1. **Nada de Docker** ni instrucciones que lo requieran. La instalación es directa
-   y reproducible siguiendo el README.
+1. **Docker solo donde lo piden el P2 y el P3.** La instalación de la app del P1
+   (frontend, backend, base) sigue siendo directa y reproducible siguiendo el
+   README, sin Docker. Los servicios del P2 y P3 se levantan con
+   `docker compose up --build`.
 2. **Nunca versionar secretos** (`.env`, llaves, `ca.pem`), dependencias ni fotos
    pesadas. Usar `.env.example`.
 3. **Validación doble**: todo campo obligatorio se valida en frontend y backend.
@@ -324,11 +371,18 @@ respuestas en la demostración.
     Revisa `README.md`, `docs/` y, si aplica, este `MASTER_PROMPT.md`. Si dudas de
     si algo cambió, compáralo con el código real (por ejemplo, `npm ls` o los
     `package.json`) antes de dar el cambio por terminado.
+12. **El RBAC vive en Prolog** (`logico/rbac.pl`). El backend y la página solo
+    nombran el permiso que necesitan (`registrar`, `editar`, `borrar`); nunca
+    comparan roles. Un servicio integrado pregunta **antes** de trabajar y, si
+    Prolog no contesta, **falla cerrado** (503, nadie pasa).
 
 ## 13. Mapa del repositorio
 
 - `frontend/` — app web; ver `frontend/README.md`.
 - `backend/` — API REST; ver `backend/README.md` y `backend/AGENTS.md`.
 - `database/` — migraciones, seeds y scripts; ver `docs/database-schema.md`.
+- `funcional/` — servicio Elixir del Proyecto 2 (rutas `/f/...`).
+- `logico/` — RBAC en Prolog del Proyecto 3 (`rbac.pl`, `web.pl`, `servidor.pl`).
+- `proxy/` y `docker-compose.yml` — nginx y los contenedores del P2 y P3.
 - `docs/` — arquitectura, esquema de BD y despliegue.
 - `openspec/` — specs y cambios (spec-driven).

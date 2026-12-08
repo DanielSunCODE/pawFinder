@@ -12,6 +12,8 @@ export interface ArchivoGuardado {
 export interface StorageDriver {
   guardar(buffer: Buffer, extension: ImagenExtension): Promise<ArchivoGuardado>;
   leer(ruta: string): Promise<Buffer>;
+  /** Borra la imagen. Si ya no existe, no falla. */
+  borrar(ruta: string): Promise<void>;
 }
 
 /**

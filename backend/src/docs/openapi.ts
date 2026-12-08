@@ -5,12 +5,14 @@ import {
   coloresResponseSchema,
   colorSchema,
   conteoColorSchema,
+  correccionPerritoDocSchema,
   errorResponseSchema,
   estadisticasResponseSchema,
   healthResponseSchema,
   idempotencyHeaderSchema,
   patronPelajeSchema,
   patronesPelajeResponseSchema,
+  perritoBorradoResponseSchema,
   perritoIdParamSchema,
   perritoResponseSchema,
   perritoSchema,
@@ -18,11 +20,19 @@ import {
   razaSchema,
   razasResponseSchema,
   subidaPerritoSchema,
+  usuarioHeaderSchema,
 } from './schemas.js';
 
 const respuestaError = (description: string) => ({
   description,
   content: { 'application/json': { schema: errorResponseSchema } },
+});
+
+/** Las respuestas que agrega el RBAC de Prolog a un servicio integrado (Proyecto 3). */
+const respuestasRbac = (permiso: string) => ({
+  401: respuestaError('Sin X-Usuario, o el usuario no existe en logico/rbac.pl.'),
+  403: respuestaError(`Prolog contestó que ese usuario no tiene el permiso "${permiso}".`),
+  503: respuestaError('El servicio Prolog no respondió: por seguridad nadie pasa.'),
 });
 
 /**
@@ -57,6 +67,9 @@ export function createOpenApiDocument(serverUrl: string) {
   registry.register('ConteoColor', conteoColorSchema);
   const estadisticasResp = registry.register('EstadisticasResponse', estadisticasResponseSchema);
   const subida = registry.register('SubidaPerrito', subidaPerritoSchema);
+  const usuarioHeader = registry.register('UsuarioHeader', usuarioHeaderSchema);
+  const correccion = registry.register('CorreccionPerrito', correccionPerritoDocSchema);
+  const borradoResp = registry.register('PerritoBorradoResponse', perritoBorradoResponseSchema);
 
   registry.registerPath({
     method: 'get',
@@ -97,9 +110,9 @@ export function createOpenApiDocument(serverUrl: string) {
     tags: ['Perritos'],
     summary: 'Registrar un perrito',
     description:
-      'Registra un perrito con su foto. La imagen se valida por contenido (JPG/PNG/WEBP) y se comprime (reescalada y reencodificada) antes de guardarse. Es idempotente: si se repite con la misma Idempotency-Key, devuelve el mismo perrito y no crea otro.',
+      'Registra un perrito con su foto. Pide el permiso "registrar" al RBAC de Prolog (encabezado X-Usuario). La imagen se valida por contenido (JPG/PNG/WEBP) y se comprime (reescalada y reencodificada) antes de guardarse. Es idempotente: si se repite con la misma Idempotency-Key, devuelve el mismo perrito y no crea otro.',
     request: {
-      headers: idempotencyHeaderSchema,
+      headers: idempotencyHeaderSchema.merge(usuarioHeader),
       body: { content: { 'multipart/form-data': { schema: subida } } },
     },
     responses: {
@@ -108,6 +121,50 @@ export function createOpenApiDocument(serverUrl: string) {
         content: { 'application/json': { schema: perritoResp } },
       },
       400: respuestaError('Datos o foto inválidos, o falta la clave de idempotencia.'),
+      ...respuestasRbac('registrar'),
+      500: respuestaError('Error inesperado.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/perritos/{id}',
+    tags: ['Perritos'],
+    summary: 'Corregir el nombre de un perrito',
+    description: 'Pide el permiso "editar" al RBAC de Prolog (encabezado X-Usuario).',
+    request: {
+      params: idParam,
+      headers: usuarioHeader,
+      body: { content: { 'application/json': { schema: correccion } } },
+    },
+    responses: {
+      200: {
+        description: 'Perrito corregido.',
+        content: { 'application/json': { schema: perritoResp } },
+      },
+      400: respuestaError('Identificador o nombre inválidos.'),
+      ...respuestasRbac('editar'),
+      404: respuestaError('Perrito no encontrado.'),
+      500: respuestaError('Error inesperado.'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/perritos/{id}',
+    tags: ['Perritos'],
+    summary: 'Borrar un perrito',
+    description:
+      'Pide el permiso "borrar" al RBAC de Prolog (encabezado X-Usuario). Borra el registro, sus colores y su foto.',
+    request: { params: idParam, headers: usuarioHeader },
+    responses: {
+      200: {
+        description: 'Perrito borrado.',
+        content: { 'application/json': { schema: borradoResp } },
+      },
+      400: respuestaError('Identificador inválido.'),
+      ...respuestasRbac('borrar'),
+      404: respuestaError('Perrito no encontrado.'),
       500: respuestaError('Error inesperado.'),
     },
   });

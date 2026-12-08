@@ -47,6 +47,10 @@ const envSchema = dbEnvSchema
 
     PUBLIC_BASE_URL: z.string().optional(),
     OPENAPI_SERVER_URL: z.string().optional(),
+
+    // Proyecto 3: el servicio Prolog (logico/) que decide los permisos.
+    // En Docker es http://logico:8000; nunca localhost dentro de un contenedor.
+    RBAC_URL: z.string().url().default('http://localhost:8000'),
   })
   .superRefine((value, ctx) => {
     if (value.STORAGE_DRIVER === 'local' && !value.RUTA_IMAGENES) {

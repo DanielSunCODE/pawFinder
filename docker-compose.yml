@@ -1,4 +1,4 @@
-# PawFinder (Proyecto 2): toda la aplicación, túnel incluido, con
+# PawFinder (Proyectos 1, 2 y 3): toda la aplicación, túnel incluido, con
 #
 #   docker compose up --build
 #
@@ -14,6 +14,8 @@
 #   backend    Express del P1. Nombre "backend", puerto 3000   (Aldo)
 #   funcional  servicio Elixir del P2. Nombre "funcional",     (Daniel)
 #              puerto 4000
+#   logico     RBAC en Prolog del P3 (logico/rbac.pl).         (Proyecto 3)
+#              Nombre "logico", puerto 8000. El backend le pregunta /rbac/puede (integración 2).
 #
 # El proxy ya manda /api/... a backend:3000 y /f/... a funcional:4000, así que no hay que tocar
 # proxy/nginx.conf ni el depends_on del proxy: nginx busca cada servicio en cada petición y, mientras
@@ -77,6 +79,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-pawfinder}
       DB_NAME: ${DB_NAME:-pawfinder}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      # Proyecto 3: el RBAC en Prolog. Nunca localhost dentro de Docker.
+      RBAC_URL: http://logico:8000
       STORAGE_DRIVER: local
       RUTA_IMAGENES: /datos/imagenes
       SEED_AL_ARRANCAR: ${SEED_AL_ARRANCAR:-true}
@@ -99,6 +103,14 @@ services:
       BACKEND_URL: http://backend:3000
       # URL base del servicio funcional, vista desde el navegador.
       FUNCIONAL_URL: http://funcional:4000
+
+  # ── Proyecto 3: RBAC en Prolog ──
+  # Contesta por HTTP en el puerto 8000. Sin "ports": se le habla por la red interna de Docker
+  # (el backend en http://logico:8000; el navegador por el proxy, en /rbac/).
+  # Después de cambiar logico/rbac.pl:  docker compose up --build logico
+  logico:
+    build: ./logico
+    init: true # para que el contenedor se detenga sin esperar 10 s
 
   # Herramientas de desarrollo de Elixir (no arranca con `docker compose up`, sólo con run):
   #   docker compose run --rm herramientas mix test

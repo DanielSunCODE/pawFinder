@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import type { ArchivoGuardado, ImagenExtension, StorageDriver } from './index.js';
 
 const MIME_POR_EXTENSION: Record<ImagenExtension, string> = {
@@ -41,6 +46,11 @@ export function createS3Driver(options: { region: string; bucket: string }): Sto
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       }
       return Buffer.concat(chunks);
+    },
+
+    async borrar(ruta): Promise<void> {
+      // S3 contesta bien aunque la llave ya no exista.
+      await client.send(new DeleteObjectCommand({ Bucket: options.bucket, Key: ruta }));
     },
   };
 }

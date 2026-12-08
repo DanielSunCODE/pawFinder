@@ -25,6 +25,12 @@ describe('GET /api/openapi.json', () => {
       expect(response.body.paths[ruta], `falta ${ruta}`).toBeDefined();
     }
 
+    // Proyecto 3: los servicios integrados al RBAC de Prolog.
+    expect(response.body.paths['/api/perritos/{id}'].patch, 'falta PATCH').toBeDefined();
+    expect(response.body.paths['/api/perritos/{id}'].delete, 'falta DELETE').toBeDefined();
+    expect(response.body.paths['/api/perritos/{id}'].delete.responses['403']).toBeDefined();
+    expect(response.body.paths['/api/perritos'].post.responses['401']).toBeDefined();
+
     expect(response.body.components.schemas.Perrito).toBeDefined();
     expect(response.body.components.schemas.ErrorResponse).toBeDefined();
   });

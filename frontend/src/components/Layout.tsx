@@ -1,9 +1,11 @@
 // Estructura común de todas las pantallas: encabezado, contenido y navegación inferior (celular).
 import { ChartNoAxesColumn, List, Map as IconoMapa, PawPrint, Plus } from 'lucide-react'
 import { useEffect } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { config } from '../config'
 import { clases } from '../utils/clases'
+import { EnlaceConPermiso } from './Permisos'
+import { SelectorUsuario } from './SelectorUsuario'
 
 /** Enlaces del menú de escritorio: el activo se resalta. */
 const claseEnlaceEscritorio = ({ isActive }: { isActive: boolean }) =>
@@ -40,20 +42,25 @@ export function Layout() {
             {config.nombreApp}
           </Link>
 
-          <nav className="ml-auto hidden items-center gap-1 md:flex" aria-label="Principal">
-            <NavLink to="/" end className={claseEnlaceEscritorio}>
-              Mapa
-            </NavLink>
-            <NavLink to="/perritos" className={claseEnlaceEscritorio}>
-              Lista
-            </NavLink>
-            <NavLink to="/estadisticas" className={claseEnlaceEscritorio}>
-              Estadísticas
-            </NavLink>
-            <Link to="/registrar" className="boton boton--primario boton--chico ml-2">
-              <Plus size={18} aria-hidden="true" /> Registrar perrito
-            </Link>
-          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
+              {/* Proyecto 3: cada pestaña dice qué permiso pide; se apaga si Prolog dice que no. */}
+              <EnlaceConPermiso permiso="ver" nav to="/" end className={claseEnlaceEscritorio}>
+                Mapa
+              </EnlaceConPermiso>
+              <EnlaceConPermiso permiso="ver" nav to="/perritos" className={claseEnlaceEscritorio}>
+                Lista
+              </EnlaceConPermiso>
+              <EnlaceConPermiso permiso="ver" nav to="/estadisticas" className={claseEnlaceEscritorio}>
+                Estadísticas
+              </EnlaceConPermiso>
+              <EnlaceConPermiso permiso="registrar" to="/registrar" className="boton boton--primario boton--chico ml-2">
+                <Plus size={18} aria-hidden="true" /> Registrar perrito
+              </EnlaceConPermiso>
+            </nav>
+            {/* Proyecto 3: quién usa la app. Lo que puede hacer lo decide Prolog. */}
+            <SelectorUsuario />
+          </div>
         </div>
       </header>
 
@@ -72,15 +79,17 @@ export function Layout() {
           className="alto-nav-movil fixed inset-x-0 bottom-0 z-1000 grid grid-cols-[1fr_1fr_auto_1fr] items-end border-t border-borde bg-superficie px-6 pb-(--abajo-seguro) shadow-[0_-4px_20px_rgb(42_33_27/0.06)] md:hidden"
           aria-label="Principal"
         >
-          <NavLink to="/" end className={claseEnlaceMovil}>
+          <EnlaceConPermiso permiso="ver" nav to="/" end className={claseEnlaceMovil}>
             <IconoMapa size={22} aria-hidden="true" />
             <span>Mapa</span>
-          </NavLink>
-          <NavLink to="/perritos" className={claseEnlaceMovil}>
+          </EnlaceConPermiso>
+          <EnlaceConPermiso permiso="ver" nav to="/perritos" className={claseEnlaceMovil}>
             <List size={22} aria-hidden="true" />
             <span>Lista</span>
-          </NavLink>
-          <NavLink
+          </EnlaceConPermiso>
+          <EnlaceConPermiso
+            permiso="registrar"
+            nav
             to="/registrar"
             className="flex h-(--alto-navegacion) flex-col items-center justify-end px-3 pb-2 text-xs font-bold text-texto no-underline"
           >
@@ -91,11 +100,11 @@ export function Layout() {
               <Plus size={28} strokeWidth={2.6} />
             </span>
             <span>Registrar</span>
-          </NavLink>
-          <NavLink to="/estadisticas" className={claseEnlaceMovil}>
+          </EnlaceConPermiso>
+          <EnlaceConPermiso permiso="ver" nav to="/estadisticas" className={claseEnlaceMovil}>
             <ChartNoAxesColumn size={22} aria-hidden="true" />
             <span>Gráficas</span>
-          </NavLink>
+          </EnlaceConPermiso>
         </nav>
       )}
     </div>

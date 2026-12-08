@@ -177,3 +177,29 @@ export const idempotencyHeaderSchema = z
     }),
   })
   .openapi('IdempotencyHeader');
+
+/**
+ * Proyecto 3: encabezado con el usuario escogido en "Entrar como…". El backend
+ * se lo pasa a Prolog (logico/rbac.pl), que decide si tiene el permiso.
+ */
+export const usuarioHeaderSchema = z
+  .object({
+    'X-Usuario': z.string().optional().openapi({
+      description:
+        'Usuario de ejemplo de logico/rbac.pl (pedro, luis, ana, dora). Identifica, no autentica. Sin él: 401.',
+      example: 'dora',
+    }),
+  })
+  .openapi('UsuarioHeader');
+
+/** Cuerpo de `PATCH /api/perritos/{id}`. Valida lo mismo que `correccionPerritoSchema`. */
+export const correccionPerritoDocSchema = z
+  .object({
+    nombre: z.string().min(1).max(60).openapi({ example: 'Firulais' }),
+  })
+  .openapi('CorreccionPerrito');
+
+/** Respuesta de `DELETE /api/perritos/{id}`. */
+export const perritoBorradoResponseSchema = z
+  .object({ data: z.object({ id: z.number().int().positive().openapi({ example: 7 }) }) })
+  .openapi('PerritoBorradoResponse');

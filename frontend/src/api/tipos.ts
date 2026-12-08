@@ -107,6 +107,10 @@ export interface ApiPerritos {
   listarPerritos(filtros?: FiltrosPerritos): Promise<Perrito[]>
   obtenerPerrito(id: Id): Promise<Perrito>
   crearPerrito(datos: NuevoPerrito, foto: File, claveIdempotencia: string): Promise<Perrito>
+  /** Proyecto 3: pide el permiso "editar" (lo decide Prolog). */
+  corregirNombre(id: Id, nombre: string): Promise<Perrito>
+  /** Proyecto 3: pide el permiso "borrar" (lo decide Prolog). */
+  borrarPerrito(id: Id): Promise<void>
   listarRazas(): Promise<Raza[]>
   listarColores(): Promise<Color[]>
   listarColoresOjos(): Promise<Color[]>
